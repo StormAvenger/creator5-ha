@@ -76,9 +76,14 @@ async def test_readouts_and_quiet_continuous_sensors_preserve_meaningful_state(h
             assert is_sensor_continuous(hass, registry, entity_id)
         assert not is_sensor_continuous(hass, registry, "sensor.creator_5_state")
         assert all("record_" in state.entity_id for state in hass.states.async_all("button"))
-        assert not hass.states.async_all("number")
+        # Only the auto-clear settings, which never send printer commands themselves.
+        assert [s.entity_id for s in hass.states.async_all("number")] == [
+            "number.creator_5_auto_clear_bed_delay"
+        ]
         assert not hass.states.async_all("select")
-        assert not hass.states.async_all("switch")
+        assert [s.entity_id for s in hass.states.async_all("switch")] == [
+            "switch.creator_5_auto_clear_bed"
+        ]
         assert await hass.config_entries.async_unload(entry.entry_id)
         # Historical Activity filtering also works from registry capabilities.
         hass.states.async_remove("sensor.creator_5_current_layer")
@@ -93,9 +98,9 @@ async def test_opt_in_controls_use_real_services_and_shared_verified_snapshots(h
     ) as read:
         entry = await setup(hass, dict.fromkeys(CONTROL_GROUPS, True))
         assert len(hass.states.async_all("button")) == 6
-        assert len(hass.states.async_all("number")) == 8
+        assert len(hass.states.async_all("number")) == 9  # 8 controls + auto-clear delay
         assert len(hass.states.async_all("select")) == 8
-        assert len(hass.states.async_all("switch")) == 1
+        assert len(hass.states.async_all("switch")) == 2  # auto shutdown + auto-clear
         for state in hass.states.async_all("number"):
             if "temperature_target" in state.entity_id:
                 assert state.attributes["unit_of_measurement"] == "°C"
@@ -236,7 +241,7 @@ async def test_base_printer_gets_no_chamber_heater_target(hass):
         new=AsyncMock(return_value=PrinterStatus({**DETAIL, "model": "Creator 5"})),
     ):
         entry = await setup(hass, {"temperature_controls": True})
-        assert len(hass.states.async_all("number")) == 5
+        assert len(hass.states.async_all("number")) == 6  # 5 targets + auto-clear delay
         assert hass.states.get("number.creator_5_chamber_temperature_target") is None
         assert await hass.config_entries.async_unload(entry.entry_id)
 

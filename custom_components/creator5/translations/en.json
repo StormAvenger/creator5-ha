@@ -42,41 +42,78 @@
   "options": {
     "step": {
       "init": {
-        "title": "Monitoring, materials and optional controls",
-        "description": "Open [Creator 5 tools]({setup_url}) for files, dashboards and alerts. The tools sidebar shortcut and file actions are off by default. Each upload, start or cancellation requires confirmation. Saving options sends no printer command. Existing tool assignments are manual.",
-        "data": {
-          "poll_seconds": "Status update interval (seconds, 5–300)",
-          "camera_enabled": "Enable printer camera",
-          "camera_stream_url": "Camera MJPEG URL (optional; otherwise use printer report)",
-          "tool_1_slot": "Tool 1: assigned material slot (0 = unassigned)",
-          "tool_1_note": "Tool 1: material note (user supplied, optional)",
-          "tool_2_slot": "Tool 2: assigned material slot (0 = unassigned)",
-          "tool_2_note": "Tool 2: material note (user supplied, optional)",
-          "tool_3_slot": "Tool 3: assigned material slot (0 = unassigned)",
-          "tool_3_note": "Tool 3: material note (user supplied, optional)",
-          "tool_4_slot": "Tool 4: assigned material slot (0 = unassigned)",
-          "tool_4_note": "Tool 4: material note (user supplied, optional)",
-          "job_controls": "Enable pause, resume and completion acknowledgement",
-          "material_controls": "Enable slot material and color editing (idle only)",
-          "printer_controls": "Enable speed override and auto shutdown settings",
-          "temperature_controls": "Enable temperature targets (Celsius)",
-          "bed_cooled_c": "Bed-cooled threshold (°C, bed only)",
-          "pause_alert_minutes": "Prolonged-pause alert delay (minutes)",
-          "offline_alert_minutes": "Lost-connection alert delay (minutes)",
-          "bed_cleaning_hours": "Bed-cleaning reminder interval (printing hours; 0 disables)",
-          "rail_lubrication_hours": "Rail-lubrication reminder interval (printing hours; 0 disables)",
-          "nozzle_inspection_hours": "Nozzle-inspection reminder interval (printing hours; 0 disables)",
-          "show_setup_sidebar": "Show Creator 5 tools in the sidebar",
-          "file_controls": "Enable file uploads, reprints and cancellation (admin confirmation required)",
-          "alert_snapshots": "Attach a camera picture to alerts (needs the printer camera enabled)",
-          "snapshot_light_seconds": "Alert picture: seconds to light the chamber first (0 = don't switch the light)",
-          "auto_dismiss_completion": "Automatically dismiss the print-complete screen (tells the printer the bed is clear)",
-          "auto_dismiss_minutes": "Minutes after completion before dismissing (1–240)"
+        "title": "Creator 5 options",
+        "description": "Saving options sends no printer command. Open [Creator 5 tools]({setup_url}) for files and dashboards.",
+        "sections": {
+          "notifications": {
+            "name": "Notifications",
+            "description": "Off by default. Choose where alerts go and which ones you want. Automations can also use the creator5_event event, whatever you choose here.",
+            "data": {
+              "notify_target": "Send alerts to",
+              "notify_kinds": "Alerts to send",
+              "alert_snapshots": "Attach a camera picture to alerts (needs the printer camera enabled)",
+              "snapshot_light_seconds": "Alert picture: seconds to light the chamber first (0 = don't switch the light)",
+              "bed_cooled_c": "Bed-cooled threshold (°C, bed only)",
+              "pause_alert_minutes": "Prolonged-pause alert delay (minutes)",
+              "offline_alert_minutes": "Lost-connection alert delay (minutes)"
+            }
+          },
+          "auto_clear": {
+            "name": "Auto-clear bed",
+            "description": "Presses the printer's \"bed is clear\" confirmation for you after a print finishes. Nothing checks the bed: a print started remotely afterwards could start on top of a part you left there. Pressing it yourself or starting a new print cancels the countdown.",
+            "data": {
+              "auto_dismiss_completion": "Automatically confirm the bed is clear after a print finishes",
+              "auto_dismiss_minutes": "Minutes to wait after the print finishes (1–240)"
+            }
+          },
+          "monitoring": {
+            "name": "Monitoring and camera",
+            "data": {
+              "poll_seconds": "Status update interval (seconds, 5–300)",
+              "camera_enabled": "Enable printer camera",
+              "camera_stream_url": "Camera MJPEG URL (optional; otherwise use printer report)",
+              "show_setup_sidebar": "Show Creator 5 tools in the sidebar"
+            }
+          },
+          "controls": {
+            "name": "Optional printer controls",
+            "description": "Off by default. Each upload, start or cancellation requires confirmation.",
+            "data": {
+              "file_controls": "Enable file uploads, reprints and cancellation (admin confirmation required)",
+              "job_controls": "Enable pause, resume and completion acknowledgement",
+              "material_controls": "Enable slot material and color editing (idle only)",
+              "printer_controls": "Enable speed override and auto shutdown settings",
+              "temperature_controls": "Enable temperature targets (Celsius)"
+            }
+          },
+          "maintenance": {
+            "name": "Maintenance reminders",
+            "description": "Reminder intervals in printing hours. 0 disables a reminder.",
+            "data": {
+              "bed_cleaning_hours": "Bed-cleaning reminder interval (printing hours; 0 disables)",
+              "rail_lubrication_hours": "Rail-lubrication reminder interval (printing hours; 0 disables)",
+              "nozzle_inspection_hours": "Nozzle-inspection reminder interval (printing hours; 0 disables)"
+            }
+          },
+          "tools": {
+            "name": "Tool assignments",
+            "description": "Manual notes about which material slot feeds each tool.",
+            "data": {
+              "tool_1_slot": "Tool 1: assigned material slot (0 = unassigned)",
+              "tool_1_note": "Tool 1: material note (user supplied, optional)",
+              "tool_2_slot": "Tool 2: assigned material slot (0 = unassigned)",
+              "tool_2_note": "Tool 2: material note (user supplied, optional)",
+              "tool_3_slot": "Tool 3: assigned material slot (0 = unassigned)",
+              "tool_3_note": "Tool 3: material note (user supplied, optional)",
+              "tool_4_slot": "Tool 4: assigned material slot (0 = unassigned)",
+              "tool_4_note": "Tool 4: material note (user supplied, optional)"
+            }
+          }
         }
       }
     },
     "error": {
-      "invalid_options": "Check the update interval, camera address, tool assignments, cooling threshold, alert delays and maintenance intervals."
+      "invalid_options": "Check the update interval, camera address, notification choices, tool assignments, cooling threshold, alert delays and maintenance intervals."
     }
   }
 }

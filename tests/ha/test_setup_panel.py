@@ -12,12 +12,7 @@ from pytest_socket import socket_allow_hosts
 
 from custom_components.creator5.const import DOMAIN
 from custom_components.creator5.creator5py import PrinterStatus
-from custom_components.creator5.setup_panel import (
-    alert_config,
-    dashboard_config,
-    notification_targets,
-    ws_info,
-)
+from custom_components.creator5.setup_panel import dashboard_config, ws_info
 
 DATA = {"host": "10.0.0.42", "serial_number": "SYNTHETIC-SN", "check_code": "synthetic-code"}
 BASE = {"status": "ready", "model": "Creator 5 Pro", "errorCode": ""}
@@ -111,77 +106,19 @@ async def test_authenticated_websocket_helpers_validate_inputs_and_preserve_priv
         {"id": 2, "type": "creator5/dashboard_config", "entry_id": "not-a-printer"}
     )
     assert not (await client.receive_json())["success"]
+    # The automation generator was replaced by the Notifications options (0.8.0).
+    assert "targets" not in reply["result"] and "alerts" not in reply["result"]
     await client.send_json(
         {
             "id": 3,
             "type": "creator5/alert_config",
             "entry_id": entry.entry_id,
-            "target": "light.turn_on",
-            "kinds": ["completed"],
-        }
-    )
-    assert not (await client.receive_json())["success"]
-    await client.send_json(
-        {
-            "id": 4,
-            "type": "creator5/alert_config",
-            "entry_id": entry.entry_id,
-            "target": "persistent_notification.create",
-            "kinds": ["completed", "error"],
-        }
-    )
-    reply = await client.receive_json()
-    assert reply["success"]
-    config = reply["result"]["config"]
-    assert config["actions"][0]["action"] == "persistent_notification.create"
-    assert config["triggers"][0]["event_data"] == {"entry_id": entry.entry_id}
-    assert reply["result"]["automation_id"].startswith("creator5_alerts_")
-    hass.states.async_set(
-        "automation.existing_printer_alerts", "off", {"id": reply["result"]["automation_id"]}
-    )
-    await client.send_json(
-        {
-            "id": 5,
-            "type": "creator5/alert_config",
-            "entry_id": entry.entry_id,
             "target": "persistent_notification.create",
             "kinds": ["completed"],
         }
     )
     reply = await client.receive_json()
-    assert not reply["success"] and reply["error"]["code"] == "already_exists"
-    assert await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_generated_alert_automation_only_delivers_selected_new_events(hass):
-    entry = await setup(hass)
-    notifications = []
-
-    async def record(call):
-        notifications.append(call.data)
-
-    hass.services.async_register("notify", "mobile_app_synthetic_phone", record)
-    config = alert_config(entry, "notify.mobile_app_synthetic_phone", ["completed", "error"])
-    config["id"] = "synthetic-alerts"
-    assert await async_setup_component(hass, "automation", {"automation": [config]})
-    await hass.async_block_till_done()
-    assert not notifications
-    hass.bus.async_fire(
-        "creator5_event", {"entry_id": "another-printer", "kind": "completed", "message": "ignore"}
-    )
-    hass.bus.async_fire(
-        "creator5_event", {"entry_id": entry.entry_id, "kind": "bed_cooled", "message": "ignore"}
-    )
-    await hass.async_block_till_done()
-    assert not notifications
-    hass.bus.async_fire(
-        "creator5_event",
-        {"entry_id": entry.entry_id, "kind": "completed", "message": "Print completed."},
-    )
-    await hass.async_block_till_done()
-    # No picture was attached to this event, so the phone gets an empty data block.
-    assert notifications == [{"title": "Creator 5", "message": "Print completed.", "data": {}}]
-    assert "notify.mobile_app_synthetic_phone" in notification_targets(hass)
+    assert not reply["success"] and reply["error"]["code"] == "unknown_command"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -217,43 +154,6 @@ async def test_native_dashboard_create_and_save_preserves_existing(hass, hass_ws
     assert reply["success"] and reply["result"] == config
 
 
-async def test_native_automation_editor_api_creates_without_changing_existing(hass, hass_client):
-    from pathlib import Path
-
-    from homeassistant.util.yaml import load_yaml
-
-    socket_allow_hosts(["127.0.0.1", "::1"], allow_unix_socket=True)
-    entry = await setup(hass)
-    assert await async_setup_component(hass, "config", {})
-
-    async def record(_call):
-        raise AssertionError("Setup must not send notifications")
-
-    hass.services.async_register("notify", "mobile_app_synthetic_phone", record)
-    assert await async_setup_component(hass, "automation", {})
-    client = await hass_client()
-    existing = {
-        "alias": "Existing automation",
-        "triggers": [{"trigger": "event", "event_type": "synthetic_never"}],
-        "actions": [
-            {"action": "notify.mobile_app_synthetic_phone", "data": {"message": "Existing"}}
-        ],
-    }
-    response = await client.post("/api/config/automation/config/keep-existing", json=existing)
-    assert response.status == 200, await response.text()
-    before = load_yaml(hass.config.path("automations.yaml"))
-    config = alert_config(entry, "notify.mobile_app_synthetic_phone", ["completed"])
-    response = await client.post(
-        "/api/config/automation/config/creator5-alerts-synthetic", json=config
-    )
-    assert response.status == 200, await response.text()
-    after = load_yaml(hass.config.path("automations.yaml"))
-    assert next(item for item in after if item["id"] == "keep-existing") == before[0]
-    assert len(after) == 2
-    assert Path(hass.config.path("automations.yaml")).is_file()
-    assert await hass.config_entries.async_unload(entry.entry_id)
-
-
 async def test_setup_sidebar_never_replaces_an_existing_panel(hass):
     from homeassistant.components import frontend
 
@@ -268,4 +168,17 @@ async def test_setup_sidebar_never_replaces_an_existing_panel(hass):
     entry = await setup(hass)
     assert hass.data["frontend_panels"]["creator5-setup"] is original
     assert hass.data["frontend_panels"]["creator5-setup-2"].require_admin is True
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_tools_page_url_changes_with_each_release(hass):
+    import json
+    from pathlib import Path
+
+    assert await async_setup_component(hass, "frontend", {})
+    entry = await setup(hass)
+    manifest = Path(__file__).parents[2] / "custom_components/creator5/manifest.json"
+    version = json.loads(manifest.read_text())["version"]
+    panel = hass.data["frontend_panels"]["creator5-setup"]
+    assert panel.config["_panel_custom"]["module_url"].endswith(f"setup.js?v={version}")
     assert await hass.config_entries.async_unload(entry.entry_id)

@@ -4,13 +4,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import callback
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.creator5.const import DOMAIN
 from custom_components.creator5.creator5py import PrinterStatus
 from custom_components.creator5.creator5py.client import ControlError
-from custom_components.creator5.setup_panel import alert_config
 from custom_components.creator5.snapshots import KEEP, async_save_snapshot
 
 DATA = {"host": "10.0.0.42", "serial_number": "SYNTHETIC-SN", "check_code": "synthetic-code"}
@@ -197,41 +195,3 @@ async def test_snapshot_folder_keeps_only_recent_pictures(hass, media):
     assert names[0] == "20261106-120005-error.jpg"
     assert await async_save_snapshot(hass, "entry", "offline", JPEG) is None
     assert await async_save_snapshot(hass, "entry", "error", b"not a jpeg") is None
-
-
-async def test_generated_alerts_attach_picture_only_when_present(hass, media, printer):
-    entry = await setup(hass)
-    phone, panel = [], []
-
-    async def record(call):
-        phone.append(call.data)
-
-    hass.services.async_register("notify", "mobile_app_synthetic_phone", record)
-    hass.services.async_register(
-        "persistent_notification", "create", lambda call: panel.append(call.data)
-    )
-    configs = [
-        alert_config(entry, "notify.mobile_app_synthetic_phone", ["completed", "offline"]),
-        alert_config(entry, "persistent_notification.create", ["completed"]),
-    ]
-    for index, config in enumerate(configs):
-        config["id"] = f"synthetic-{index}"
-    assert await async_setup_component(hass, "automation", {"automation": configs})
-    image = f"/media/local/creator5/{entry.entry_id}/20261106-120000-completed.jpg"
-    hass.bus.async_fire(
-        "creator5_event",
-        {"entry_id": entry.entry_id, "kind": "completed", "message": "Done.", "image": image},
-    )
-    hass.bus.async_fire(
-        "creator5_event",
-        {"entry_id": entry.entry_id, "kind": "offline", "message": "Lost.", "image": None},
-    )
-    await hass.async_block_till_done()
-    assert phone[0]["data"] == {
-        "image": image,
-        "attachment": {"url": image, "content-type": "jpeg"},
-    }
-    assert phone[1]["message"] == "Lost."
-    assert phone[1]["data"] == {}
-    assert panel[0]["message"] == "Done. A camera picture was saved in Media → creator5."
-    assert await hass.config_entries.async_unload(entry.entry_id)

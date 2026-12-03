@@ -134,7 +134,7 @@ def test_invalid_options_are_rejected(options):
         validated_options(options, DATA["host"])
 
 
-async def test_options_flow_saves_without_printer_commands(hass):
+async def test_options_flow_saves_without_printer_commands(hass, sectioned):
     entry = MockConfigEntry(domain=DOMAIN, data=DATA)
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -142,20 +142,24 @@ async def test_options_flow_saves_without_printer_commands(hass):
     with patch("custom_components.creator5.Creator5Client.get_status", new=AsyncMock()) as read:
         result = await hass.config_entries.options.async_configure(
             result["flow_id"],
-            user_input={
-                "poll_seconds": 20,
-                "camera_enabled": False,
-                "camera_stream_url": "",
-                "tool_1_slot": "1",
-            },
+            user_input=sectioned(
+                result,
+                poll_seconds=20,
+                camera_enabled=False,
+                camera_stream_url="",
+                tool_1_slot="1",
+            ),
         )
         assert result["type"] == FlowResultType.CREATE_ENTRY
         assert result["data"]["poll_seconds"] == 20
         assert result["data"]["tool_1_slot"] == 1
+        # Stored flat, with notifications and auto-clear still off.
+        assert result["data"]["notify_target"] == ""
+        assert result["data"]["auto_dismiss_completion"] is False
         read.assert_not_awaited()
 
 
-async def test_options_change_reloads_the_coordinator_with_new_interval(hass):
+async def test_options_change_reloads_the_coordinator_with_new_interval(hass, sectioned):
     entry = MockConfigEntry(domain=DOMAIN, data=DATA, minor_version=2)
     entry.add_to_hass(hass)
     with patch(
@@ -169,12 +173,13 @@ async def test_options_change_reloads_the_coordinator_with_new_interval(hass):
         flow = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(
             flow["flow_id"],
-            user_input={
-                "poll_seconds": 20,
-                "camera_enabled": False,
-                "tool_3_slot": "3",
-                "tool_3_note": "High flow",
-            },
+            user_input=sectioned(
+                flow,
+                poll_seconds=20,
+                camera_enabled=False,
+                tool_3_slot="3",
+                tool_3_note="High flow",
+            ),
         )
         assert result["type"] == FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()

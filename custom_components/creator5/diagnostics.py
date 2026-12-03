@@ -22,6 +22,14 @@ async def async_get_config_entry_diagnostics(
             for group in (*CONTROL_GROUPS, "file_controls", "auto_dismiss_completion")
             if entry.options.get(group) is True
         ],
+        # Destination type only; phone names are never exported.
+        "notifications": (
+            "off"
+            if not entry.options.get("notify_target")
+            else "panel"
+            if entry.options["notify_target"] == "persistent_notification"
+            else "phone"
+        ),
         "last_control_failure_stage": (
             coordinator.last_control_failure_stage if coordinator is not None else None
         ),

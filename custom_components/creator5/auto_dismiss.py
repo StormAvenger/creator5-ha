@@ -19,6 +19,7 @@ class AutoDismiss:
     def __init__(self, coordinator):
         self.c = coordinator
         self.timer = None
+        self.started = None  # loop time when the current countdown began
         # Set once a command has been sent for the current completed screen, so
         # a failure is never retried; cleared when the printer leaves it.
         self.attempted = False
@@ -41,9 +42,24 @@ class AutoDismiss:
             return
         if self.timer or self.attempted:
             return
-        self.timer = async_call_later(
-            self.c.hass, self.c.options["auto_dismiss_minutes"] * 60, self._due
-        )
+        self.started = self.c.hass.loop.time()
+        self._arm(self.c.options["auto_dismiss_minutes"] * 60)
+
+    def options_changed(self):
+        """Apply a new on/off or delay without reloading; a running countdown keeps its start."""
+        if not self.enabled:
+            self.cancel()
+            return
+        if self.timer:
+            self.cancel()
+            elapsed = self.c.hass.loop.time() - self.started
+            self._arm(max(0, self.c.options["auto_dismiss_minutes"] * 60 - elapsed))
+        elif self.c.last_update_success and self.c.data is not None:
+            # Just switched on: a completed screen already showing starts counting now.
+            self.observe(self.c.data)
+
+    def _arm(self, seconds):
+        self.timer = async_call_later(self.c.hass, seconds, self._due)
 
     @callback
     def _due(self, _now):
