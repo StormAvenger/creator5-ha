@@ -1,5 +1,7 @@
 # Weekly check against the newest Home Assistant release, so breaking HA changes
 # show up before users report them. The pinned baseline stays in tests.yml.
+# The pytest framework can lag HA by weeks; the run then warns, and a separate
+# import check still covers the newest HA release.
 # Cost: standard GitHub-hosted runner only (free for public repositories).
 name: Latest Home Assistant
 
@@ -34,3 +36,15 @@ jobs:
       - name: Show tested version
         run: python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
       - run: python -m pytest tests/ha
+      - name: Warn when the test framework lags the newest Home Assistant
+        run: |
+          tested=$(python -c "import homeassistant.const as c; print(c.__version__)")
+          newest=$(python -m pip index versions homeassistant 2>/dev/null | head -1 | sed -E 's/.*\((.*)\)/\1/')
+          echo "Runtime tests: Home Assistant $tested; newest release: $newest"
+          if [ -n "$newest" ] && [ "$tested" != "$newest" ]; then
+            echo "::warning::Runtime tests ran on Home Assistant $tested, not the newest release $newest (the test framework has not caught up). The import check below covers $newest."
+          fi
+      - name: Import check on the newest Home Assistant release
+        run: |
+          python -m pip install --upgrade homeassistant
+          python tools/import_check.py

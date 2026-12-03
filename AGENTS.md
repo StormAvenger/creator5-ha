@@ -22,7 +22,9 @@ working practices as they stand today.
   Creator 5 / Creator 5 Pro printers over the stock LAN API, plus the standalone
   `creator5py` client inside `custom_components/creator5/creator5py`.
 - **Owner:** StormAvenger. Public repository, `GPL-3.0-only`, distributed as a
-  HACS custom repository.
+  custom repository for HA's Marketplace (HA 2026.11+) and HACS (HA 2026.10).
+- **Primary agent:** Claude, since 2026-12-02 (previously ChatGPT/Codex). The owner
+  may approve merges and releases in conversation; confirm the specific action.
 - **Status:** experimental. Monitoring and the chamber light are verified on the
   owner's Creator 5 Pro (firmware 1.9.9 and 2.0.0). The standard Creator 5 and the
   optional controls and file actions are tested only with synthetic data.
@@ -100,6 +102,8 @@ working practices as they stand today.
   the user's own choice.
 - **Saving options sends no commands.** New behavior that changes what the
   integration does (sends commands, captures images, notifies) is off by default.
+  Notifications are sent only to the one destination chosen in the options (none
+  by default); `creator5_event` always fires for the owner's own automations.
 - **Unknown stays unknown.** Missing, malformed or out-of-range fields become
   `unknown`, never a fabricated zero or guess.
 - **One shared poll.** All entities read one coordinator status request. Camera
@@ -134,8 +138,8 @@ working practices as they stand today.
   the regression test fails against the previous implementation whenever practical.
 - **Releases.** Bump `custom_components/creator5/manifest.json` and
   `pyproject.toml`, add `docs/releases/<version>.md`, update README test counts,
-  then publish a GitHub release tagged `v<version>` (HACS updates come from
-  releases). Release notes state what was and wasn't validated on hardware.
+  then publish a GitHub release tagged `v<version>` (Marketplace/HACS updates
+  come from releases). Release notes state what was and wasn't validated on hardware.
 - **Update posts.** Release notes, PR descriptions and issue replies that
   announce a fix or status start with the short header in
   [docs/update-posts.md](docs/update-posts.md): an "In short" line, a type label
@@ -150,7 +154,9 @@ working practices as they stand today.
 | --- | --- |
 | `custom_components/creator5/__init__.py` | Setup, coordinator (polling, history, ETA, controls) |
 | `custom_components/creator5/alerts.py` | Alert events, timers and alert pictures |
+| `custom_components/creator5/delivery.py` | Sends alerts to the destination chosen in options |
+| `custom_components/creator5/auto_dismiss.py` | Optional Auto-clear bed countdown |
 | `custom_components/creator5/creator5py/` | Standalone LAN client (no HA dependency) |
-| `custom_components/creator5/setup_panel.py`, `frontend/` | Admin tools page, dashboard and alert creation |
+| `custom_components/creator5/setup_panel.py`, `frontend/` | Admin tools page: files and dashboard creation |
 | `docs/` | User guides, protocol research, policies; `docs/releases/` notes |
 | `tests/`, `tests/ha/` | Client tests and HA runtime tests |

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "creator5py"
-version = "0.7.2"
+version = "0.8.0"
 description = "FlashForge Creator 5 LAN monitoring and verified controls client"
 readme = "README.md"
 license = "GPL-3.0-only"
@@ -13,7 +13,7 @@ requires-python = ">=3.12"
 dependencies = ["aiohttp>=3.11,<4", "python-dotenv>=1,<2"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "ruff>=0.14,<1", "mypy>=1.15,<2", "build>=1,<2"]
+dev = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "ruff>=0.14,<1", "mypy>=1.15,<3", "build>=1,<2"]
 
 [project.scripts]
 creator5-probe = "creator5py.cli:main"

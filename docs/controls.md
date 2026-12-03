@@ -23,15 +23,20 @@ buttons, number fields, dropdowns and a switch then appear on the device.
 cannot check that the object was physically removed. It never starts another print.
 By default it only happens when you press the button (or your own automation does).
 
-### Automatic dismissal of the print-complete screen (optional, off by default)
+### Auto-clear bed: automatic dismissal of the print-complete screen (optional, off by default)
 
-Enable **Automatically dismiss the print-complete screen** in Configure and choose
-the delay (1–240 minutes, default 10). Separate from the job-controls group.
+Turn it on with the device's **Auto-clear bed** switch, or in **Configure → Auto-clear
+bed**, and set **Auto-clear bed delay** (1–240 minutes, default 10). Both are
+settings on the printer's device page, usable while the printer is off, and
+changing them sends no printer command. Separate from the job-controls group.
 
 - The countdown starts when the printer shows its completed screen (including when
   HA first sees a printer already sitting on it). After the delay, one acknowledgement
   is sent; the printer must still report completed, and the result is verified.
-- Pressing the button yourself, or starting a new print, cancels the countdown.
+- Pressing the button yourself, starting a new print or switching auto-clear off
+  cancels the countdown. Changing the delay during a countdown keeps its start
+  (10 → 5 minutes after 3 minutes waited: sent 2 minutes later). Switching it on
+  while the completed screen is already showing starts counting from then.
 - A failed or unconfirmed attempt is never retried for that print; the screen stays
   until you press it. If the printer is offline when the delay ends, nothing is sent
   and a fresh countdown starts once it is seen on the completed screen again.
