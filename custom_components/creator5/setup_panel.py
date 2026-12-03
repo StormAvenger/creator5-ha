@@ -1,7 +1,6 @@
 """Admin-only setup helpers. Native HA APIs perform the UI-requested mutations."""
 
 from pathlib import Path
-from uuid import uuid4
 
 import probatio as vol
 from homeassistant.components import websocket_api
@@ -10,18 +9,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_COMPONENT_LOADED
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import async_get_integration
 
 from .const import CONF_SERIAL, DOMAIN
 from .history import MAINTENANCE
-
-ALERTS = {
-    "completed": "Print completed",
-    "bed_cooled": "Bed cooled after completion",
-    "error": "Printer error",
-    "prolonged_pause": "Prolonged pause",
-    "offline": "Connection lost",
-    "maintenance": "Maintenance reminder due",
-}
 
 
 def printer_entry(hass, entry_id):
@@ -192,61 +183,6 @@ def dashboard_config(hass, entry):
     }
 
 
-def notification_targets(hass):
-    targets = {"persistent_notification.create": "Home Assistant notifications"}
-    for service in hass.services.async_services().get("notify", {}):
-        if service.startswith("mobile_app_"):
-            targets[f"notify.{service}"] = service.removeprefix("mobile_app_").replace("_", " ")
-    return targets
-
-
-def alert_data(target):
-    """Message, plus the alert's camera picture when the integration attached one."""
-    if target.startswith("notify."):
-        # Android reads `image`; iOS reads `attachment`. Both accept media paths and
-        # fetch them with the app's own Home Assistant login.
-        return {
-            "title": "Creator 5",
-            "message": "{{ trigger.event.data.message }}",
-            "data": (
-                "{{ {'image': trigger.event.data.image, 'attachment': "
-                "{'url': trigger.event.data.image, 'content-type': 'jpeg'}} "
-                "if trigger.event.data.image else {} }}"
-            ),
-        }
-    # Notification-panel images cannot load authenticated media; point to it instead.
-    return {
-        "title": "Creator 5",
-        "message": (
-            "{{ trigger.event.data.message }}{% if trigger.event.data.image %} "
-            "A camera picture was saved in Media → creator5.{% endif %}"
-        ),
-    }
-
-
-def alert_config(entry, target, kinds):
-    return {
-        "alias": f"{entry.title} · Printer alerts",
-        "description": "Created by Creator 5 setup. Edit or disable in Automations.",
-        "triggers": [
-            {
-                "trigger": "event",
-                "event_type": "creator5_event",
-                "event_data": {"entry_id": entry.entry_id},
-            }
-        ],
-        "conditions": [
-            {
-                "condition": "template",
-                "value_template": "{{ trigger.event.data.kind in " + repr(kinds) + " }}",
-            }
-        ],
-        "actions": [{"action": target, "data": alert_data(target)}],
-        "mode": "queued",
-        "max": 10,
-    }
-
-
 @websocket_api.require_admin
 @websocket_api.websocket_command({"type": "creator5/setup_info"})
 @callback
@@ -264,8 +200,6 @@ def ws_info(hass, connection, msg):
                 for entry in hass.config_entries.async_entries(DOMAIN)
                 if entry.state is ConfigEntryState.LOADED
             ],
-            "targets": notification_targets(hass),
-            "alerts": ALERTS,
             "dashboards_available": "lovelace" in hass.config.components,
         },
     )
@@ -284,48 +218,11 @@ def ws_dashboard(hass, connection, msg):
     connection.send_result(msg["id"], dashboard_config(hass, entry))
 
 
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        "type": "creator5/alert_config",
-        vol.Required("entry_id"): str,
-        vol.Required("target"): str,
-        vol.Required("kinds"): [vol.In(ALERTS)],
-    }
-)
-@callback
-def ws_alerts(hass, connection, msg):
-    entry = printer_entry(hass, msg["entry_id"])
-    if entry is None or msg["target"] not in notification_targets(hass) or not msg["kinds"]:
-        connection.send_error(
-            msg["id"],
-            "invalid_selection",
-            "Select a loaded printer, available destination and at least one alert",
-        )
-        return
-    prefix = "creator5_alerts_" + entry.entry_id.lower() + "_"
-    if any(
-        str(state.attributes.get("id", "")).startswith(prefix)
-        for state in hass.states.async_all("automation")
-    ):
-        connection.send_error(
-            msg["id"], "already_exists", "Printer alerts already exist; edit them in Automations"
-        )
-        return
-    connection.send_result(
-        msg["id"],
-        {
-            "automation_id": prefix + uuid4().hex,
-            "config": alert_config(entry, msg["target"], msg["kinds"]),
-        },
-    )
-
-
 async def async_setup_panel(hass):
     from .file_browser import register_files
 
     register_files(hass)
-    for command in (ws_info, ws_dashboard, ws_alerts):
+    for command in (ws_info, ws_dashboard):
         websocket_api.async_register_command(hass, command)
     await hass.http.async_register_static_paths(
         [
@@ -357,6 +254,7 @@ async def async_refresh_panel(hass, *, exclude_entry_id=None):
     from homeassistant.components import frontend
     from homeassistant.components.panel_custom import async_register_panel
 
+    integration = await async_get_integration(hass, DOMAIN)
     data = hass.data.setdefault(DOMAIN, {})
     visible = any(
         entry.entry_id != exclude_entry_id
@@ -380,7 +278,8 @@ async def async_refresh_panel(hass, *, exclude_entry_id=None):
         webcomponent_name="creator5-setup-panel",
         sidebar_title="Creator 5 tools" if visible else None,
         sidebar_icon="mdi:printer-3d",
-        module_url="/creator5_static/setup.js?v=0.6.0",
+        # Versioned so browsers load the page again after each update.
+        module_url=f"/creator5_static/setup.js?v={integration.version}",
         require_admin=True,
         config_panel_domain=DOMAIN,
     )

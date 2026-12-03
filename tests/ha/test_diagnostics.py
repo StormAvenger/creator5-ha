@@ -38,6 +38,7 @@ async def test_diagnostics_uses_cache_and_excludes_arbitrary_secrets(hass):
         assert report == {
             "read_only": False,
             "control_scope": ["chamber_light"],
+            "notifications": "off",
             "last_control_failure_stage": None,
             "last_update_success": True,
             "poll_seconds": 10,
@@ -74,6 +75,7 @@ async def test_diagnostics_before_setup_has_no_readings(hass):
     assert await async_get_config_entry_diagnostics(hass, entry) == {
         "read_only": False,
         "control_scope": ["chamber_light"],
+        "notifications": "off",
         "last_control_failure_stage": None,
         "last_update_success": None,
         "poll_seconds": None,

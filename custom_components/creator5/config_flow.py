@@ -4,13 +4,15 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CONF_CHECK_CODE, CONF_MODEL, CONF_SERIAL, DOMAIN
+from .const import ALERT_KINDS, CONF_CHECK_CODE, CONF_MODEL, CONF_SERIAL, DOMAIN
 from .creator5py import AuthenticationError, Creator5Client, PrinterError
 from .creator5py.client import private_address
 from .creator5py.discovery import discover_identity
+from .delivery import OFF, available_targets
 from .settings import CONTROL_GROUPS, stored_options, validated_options
 
 PRODUCT_MODELS = {40: "Creator 5", 41: "Creator 5 Pro"}
@@ -178,59 +180,123 @@ class Creator5ConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
+def _number(low, high):
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=low, max=high, step=1, mode=selector.NumberSelectorMode.BOX
+        )
+    )
+
+
+def _flatten(user_input):
+    """Sections submit nested dictionaries; options are stored flat."""
+    flat = {}
+    for key, value in user_input.items():
+        if isinstance(value, dict):
+            flat.update(value)
+        else:
+            flat[key] = value
+    return flat
+
+
 class Creator5OptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input=None):
         errors = {}
         if user_input is not None:
             try:
-                options = validated_options(user_input, self.config_entry.data[CONF_HOST])
+                options = validated_options(_flatten(user_input), self.config_entry.data[CONF_HOST])
             except ValueError:
                 errors["base"] = "invalid_options"
             else:
                 return self.async_create_entry(title="", data=options)
         current = stored_options(self.config_entry.options, self.config_entry.data[CONF_HOST])
-        schema = {
-            vol.Required("poll_seconds", default=current["poll_seconds"]): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=5, max=300, step=1, mode=selector.NumberSelectorMode.BOX
-                )
+
+        def field(key, value_type=bool, optional=False):
+            marker = vol.Optional if optional else vol.Required
+            return marker(key, default=current[key]), value_type
+
+        targets = {OFF: "Off (no notifications)", **available_targets(self.hass)}
+        if current["notify_target"] not in targets:
+            # E.g. a phone removed from Home Assistant: keep it visible, not silently changed.
+            targets[current["notify_target"]] = f"{current['notify_target']} (not available)"
+        sections = {
+            "notifications": (
+                False,
+                [
+                    field(
+                        "notify_target",
+                        selector.SelectSelector(
+                            selector.SelectSelectorConfig(
+                                options=[{"value": k, "label": v} for k, v in targets.items()]
+                            )
+                        ),
+                    ),
+                    field(
+                        "notify_kinds",
+                        selector.SelectSelector(
+                            selector.SelectSelectorConfig(
+                                options=[{"value": k, "label": v} for k, v in ALERT_KINDS.items()],
+                                multiple=True,
+                                mode=selector.SelectSelectorMode.LIST,
+                            )
+                        ),
+                    ),
+                    field("alert_snapshots"),
+                    field("snapshot_light_seconds", _number(0, 30)),
+                    field("bed_cooled_c", _number(20, 70)),
+                    field("pause_alert_minutes", _number(1, 120)),
+                    field("offline_alert_minutes", _number(1, 30)),
+                ],
             ),
-            vol.Required("camera_enabled", default=current["camera_enabled"]): bool,
-            vol.Required("show_setup_sidebar", default=current["show_setup_sidebar"]): bool,
-            vol.Required("file_controls", default=current["file_controls"]): bool,
-            vol.Required("alert_snapshots", default=current["alert_snapshots"]): bool,
-            vol.Required(
-                "auto_dismiss_completion", default=current["auto_dismiss_completion"]
-            ): bool,
-            vol.Optional("camera_stream_url", default=current["camera_stream_url"]): str,
+            "auto_clear": (
+                False,
+                [
+                    field("auto_dismiss_completion"),
+                    field("auto_dismiss_minutes", _number(1, 240)),
+                ],
+            ),
+            "monitoring": (
+                True,
+                [
+                    field("poll_seconds", _number(5, 300)),
+                    field("camera_enabled"),
+                    field("camera_stream_url", str, optional=True),
+                    field("show_setup_sidebar"),
+                ],
+            ),
+            "controls": (
+                True,
+                [field("file_controls")] + [field(group) for group in CONTROL_GROUPS],
+            ),
+            "maintenance": (
+                True,
+                [
+                    field("bed_cleaning_hours", _number(0, 10000)),
+                    field("rail_lubrication_hours", _number(0, 10000)),
+                    field("nozzle_inspection_hours", _number(0, 10000)),
+                ],
+            ),
         }
-        for key, low, high in (
-            ("bed_cooled_c", 20, 70),
-            ("pause_alert_minutes", 1, 120),
-            ("offline_alert_minutes", 1, 30),
-            ("snapshot_light_seconds", 0, 30),
-            ("auto_dismiss_minutes", 1, 240),
-            ("bed_cleaning_hours", 0, 10000),
-            ("rail_lubrication_hours", 0, 10000),
-            ("nozzle_inspection_hours", 0, 10000),
-        ):
-            schema[vol.Required(key, default=current[key])] = selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=low, max=high, step=1, mode=selector.NumberSelectorMode.BOX
-                )
+        slot_selector = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[{"value": "0", "label": "Unassigned"}]
+                + [{"value": str(slot), "label": f"Slot {slot}"} for slot in range(1, 5)]
             )
-        for group in CONTROL_GROUPS:
-            schema[vol.Required(group, default=current[group])] = bool
+        )
+        tools = []
         for tool in range(1, 5):
-            schema[vol.Required(f"tool_{tool}_slot", default=str(current[f"tool_{tool}_slot"]))] = (
-                selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=[{"value": "0", "label": "Unassigned"}]
-                        + [{"value": str(slot), "label": f"Slot {slot}"} for slot in range(1, 5)]
-                    )
+            tools.append(
+                (
+                    vol.Required(f"tool_{tool}_slot", default=str(current[f"tool_{tool}_slot"])),
+                    slot_selector,
                 )
             )
-            schema[vol.Optional(f"tool_{tool}_note", default=current[f"tool_{tool}_note"])] = str
+            tools.append(field(f"tool_{tool}_note", str, optional=True))
+        sections["tools"] = (True, tools)
+        schema = {
+            vol.Required(name): section(vol.Schema(dict(fields)), {"collapsed": collapsed})
+            for name, (collapsed, fields) in sections.items()
+        }
         path = self.hass.data.get(DOMAIN, {}).get("setup_panel_path", "creator5-setup")
         return self.async_show_form(
             step_id="init",

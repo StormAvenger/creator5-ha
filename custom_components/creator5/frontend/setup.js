@@ -18,20 +18,6 @@ export async function createDashboard(hass, {entryId, title, path, showInSidebar
   return `/${path}`;
 }
 
-export async function createAlerts(hass, {entryId, target, kinds}) {
-  const prepared = await hass.callWS({type: "creator5/alert_config", entry_id: entryId, target, kinds});
-  const {config, automation_id: id} = prepared;
-  // Use the same native editor API as HA, with an explicit no-overwrite preflight.
-  try {
-    await hass.callApi("GET", `config/automation/config/${id}`);
-  } catch (error) {
-    if (error.status_code !== 404 && error.status !== 404) throw error;
-    await hass.callApi("POST", `config/automation/config/${id}`, config);
-    return id;
-  }
-  throw new Error("Alerts for this printer already exist. Edit them in Settings → Automations; they were not replaced.");
-}
-
 export async function fileAction(hass, {entryId, action, filename, file}, confirmAction = message => globalThis.confirm(message)) {
   if (action === "upload" && (!file || file.size <= 0 || file.size > 64 * 1024 * 1024)) {
     throw new Error("Choose a nonempty sliced file up to 64 MiB.");
@@ -70,7 +56,7 @@ export class Creator5SetupPanel extends HTMLElement {
         input:not([type=checkbox]),select {width:100%} button {margin-top:20px;padding:12px 18px;border:0;border-radius:22px;background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);font:inherit;cursor:pointer} button:disabled {opacity:.5;cursor:default}
         .check {display:flex;gap:12px;align-items:center} .check input {width:20px;height:20px} #status {white-space:pre-wrap;line-height:1.6} a {color:var(--primary-color,#03a9f4)}
       </style>
-      <main><h1>Creator 5 tools</h1><p>Browse recent sliced files, manage optional print actions, create a dashboard and choose alerts. File actions require separate confirmation.</p>
+      <main><h1>Creator 5 tools</h1><p>Browse recent sliced files, manage optional print actions, and create a dashboard. File actions require separate confirmation.</p>
       <label for="printer">Printer</label><select id="printer"></select>
       <section><h2>Printer files</h2><p>The printer reports a recent-file list, which may omit older stored files. Refresh and previews are read-only.</p>
       <button id="refresh-files" disabled>Refresh files</button>
@@ -88,14 +74,11 @@ export class Creator5SetupPanel extends HTMLElement {
       <label for="path">Dashboard address</label><input id="path" spellcheck="false">
       <label class="check"><input id="dashboard-sidebar" type="checkbox">Show the new dashboard in the sidebar</label>
       <button id="dashboard" disabled>Create dashboard</button></section>
-      <section><h2>Set up notifications</h2><p>Choose where alerts go and which events matter. One alert per event; no layer or percentage messages. Existing automations are preserved.</p>
-      <label for="target">Destination</label><select id="target"></select><div id="alerts"></div>
-      <button id="notifications" disabled>Create alerts</button></section>
-      <section><h2>Preferences and maintenance</h2><p>Under Settings → Devices &amp; services → Creator 5 → Configure, enable or hide the Creator 5 tools sidebar shortcut, enable file actions, or set cooling, alert and maintenance preferences. The tools shortcut is off by default; this page remains accessible from the integration. A maintenance interval of 0 disables that reminder.</p><p>Record completed maintenance using the device's Record bed cleaning, Record rail lubrication or Record nozzle inspection buttons. Those buttons update local records only.</p></section>
+      <section><h2>Notifications</h2><p>Alerts are off until you choose where they go. Under Settings → Devices &amp; services → Creator 5 → Configure → Notifications, pick Home Assistant notifications or a phone with the Home Assistant app, and which alerts to send. You can change both at any time.</p><p>If you created a "Printer alerts" automation on this page in an earlier version, delete or disable it in Settings → Automations so alerts aren't sent twice.</p></section>
+      <section><h2>Preferences and maintenance</h2><p>Under Settings → Devices &amp; services → Creator 5 → Configure, enable or hide the Creator 5 tools sidebar shortcut, enable file actions, automatic bed clearing, or set cooling, alert and maintenance preferences. The tools shortcut is off by default; this page remains accessible from the integration. A maintenance interval of 0 disables that reminder.</p><p>Record completed maintenance using the device's Record bed cleaning, Record rail lubrication or Record nozzle inspection buttons. Those buttons update local records only.</p></section>
       <p id="status" role="status" aria-live="polite">Loading printers…</p></main>`;
     this.$("printer").addEventListener("change", () => this.selectPrinter());
     this.$("dashboard").addEventListener("click", () => this.run("dashboard"));
-    this.$("notifications").addEventListener("click", () => this.run("notifications"));
     this.$("files").addEventListener("change", () => { this.clearPreview(); this.updateFileButtons(); });
     this.$("upload-file").addEventListener("change", () => this.updateFileButtons());
     for (const kind of ["refresh-files", "preview-file", "start-file", "send-file", "cancel-print"]) {
@@ -109,13 +92,6 @@ export class Creator5SetupPanel extends HTMLElement {
       for (const printer of this.info.printers) {
         this.$("printer").add(new Option(printer.name, printer.entry_id));
       }
-      for (const [id, name] of Object.entries(this.info.targets)) this.$("target").add(new Option(name, id));
-      for (const [kind, label] of Object.entries(this.info.alerts)) {
-        const row = document.createElement("label"); row.className = "check";
-        const check = document.createElement("input"); check.type = "checkbox"; check.value = kind;
-        check.checked = ["completed", "bed_cooled", "error", "offline"].includes(kind);
-        row.append(check, document.createTextNode(label)); this.$("alerts").append(row);
-      }
       this.selectPrinter();
       this.$("status").textContent = this.info.printers.length ? "Choose a setup action above." : "Add a Creator 5 integration first, then reopen this page.";
     } catch (_error) { this.$("status").textContent = "Setup could not load. Sign in as an administrator and check that the integration is loaded."; }
@@ -124,7 +100,6 @@ export class Creator5SetupPanel extends HTMLElement {
     const entry = this.info.printers.find(p => p.entry_id === this.$("printer").value);
     if (entry) { this.$("path").value = entry.dashboard_path; this.$("title").value = entry.name; }
     this.$("dashboard").disabled = !entry || !this.info.dashboards_available;
-    this.$("notifications").disabled = !entry;
     this.$("files").replaceChildren(); this.$("upload-file").value = ""; this.clearPreview();
     this.$("file-status").textContent = "Choose Refresh files to read the printer's list.";
     this.updateFileButtons();
@@ -174,15 +149,9 @@ export class Creator5SetupPanel extends HTMLElement {
     const button = this.$(kind); button.disabled = true;
     try {
       const entryId = this.$("printer").value;
-      if (kind === "dashboard") {
-        const path = await createDashboard(this._hass, {entryId, title: this.$("title").value, path: this.$("path").value, showInSidebar: this.$("dashboard-sidebar").checked});
-        this.$("status").textContent = "Dashboard created. ";
-        const link = document.createElement("a"); link.href = path; link.textContent = "Open dashboard"; this.$("status").append(link);
-      } else {
-        const kinds = [...this.$("alerts").querySelectorAll("input:checked")].map(item => item.value);
-        await createAlerts(this._hass, {entryId, target: this.$("target").value, kinds});
-        this.$("status").textContent = "Alerts created. You can edit or disable them in Settings → Automations. Filenames are not included in notifications.";
-      }
+      const path = await createDashboard(this._hass, {entryId, title: this.$("title").value, path: this.$("path").value, showInSidebar: this.$("dashboard-sidebar").checked});
+      this.$("status").textContent = "Dashboard created. ";
+      const link = document.createElement("a"); link.href = path; link.textContent = "Open dashboard"; this.$("status").append(link);
     } catch (error) { this.$("status").textContent = error.message || "The setup action could not complete. Check Home Assistant's logs."; button.disabled = false; }
   }
 }

@@ -3,7 +3,9 @@
 import re
 from urllib.parse import parse_qs, urlsplit
 
+from .const import ALERT_KINDS, DEFAULT_NOTIFY_KINDS
 from .creator5py.client import private_address
+from .delivery import valid_target
 
 DEFAULT_POLL_SECONDS = 10
 CONTROL_GROUPS = ("job_controls", "material_controls", "printer_controls", "temperature_controls")
@@ -73,6 +75,17 @@ def validated_options(data, host):
         if type(value) not in (int, float) or not low <= value <= high or int(value) != value:
             raise ValueError("Invalid cooling, alert or maintenance preference")
         result[key] = int(value)
+    target = data.get("notify_target", "")
+    kinds = data.get("notify_kinds", list(DEFAULT_NOTIFY_KINDS))
+    if not valid_target(target):
+        raise ValueError("Notification destination must be off, the panel or a phone app")
+    if not isinstance(kinds, (list, tuple)) or any(
+        not isinstance(kind, str) or kind not in ALERT_KINDS for kind in kinds
+    ):
+        raise ValueError("Unknown alert type")
+    result["notify_target"] = target
+    # Stored in a fixed order without duplicates.
+    result["notify_kinds"] = [kind for kind in ALERT_KINDS if kind in kinds]
     for group in CONTROL_GROUPS:
         enabled_control = data.get(group, False)
         if type(enabled_control) is not bool:

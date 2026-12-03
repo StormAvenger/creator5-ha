@@ -19,7 +19,7 @@ from .const import CONF_CHECK_CODE, CONF_MODEL, CONF_SERIAL, DOMAIN, MODELS
 from .creator5py import AuthenticationError, Creator5Client, PrinterError, PrinterStatus
 from .creator5py.client import ControlError
 from .history import PrintHistory
-from .settings import stored_options
+from .settings import stored_options, validated_options
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -74,11 +74,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_MODEL: model})
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    coordinator.entry_data = dict(entry.data)
     entry.async_on_unload(entry.add_update_listener(async_reload_options))
     return True
 
 
+# Options applied in place, so toggling them never interrupts monitoring.
+LIVE_OPTIONS = {"auto_dismiss_completion", "auto_dismiss_minutes", "notify_target", "notify_kinds"}
+
+
 async def async_reload_options(hass, entry):
+    coordinator = entry.runtime_data
+    try:
+        options = stored_options(entry.options, entry.data[CONF_HOST])
+    except ValueError:
+        options = None
+    if options is not None and dict(entry.data) == coordinator.entry_data:
+        changed = {key for key in options if options[key] != coordinator.options.get(key)}
+        if changed and changed <= LIVE_OPTIONS:
+            coordinator.apply_live_options(options)
+            return
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -128,6 +143,8 @@ class Creator5Coordinator(DataUpdateCoordinator[PrinterStatus]):
             config_entry=entry,
         )
         self.client = client
+        # Connection data at setup; a change to it always reloads.
+        self.entry_data = None
 
     async def _async_update_data(self):
         try:
@@ -159,6 +176,16 @@ class Creator5Coordinator(DataUpdateCoordinator[PrinterStatus]):
         self.consecutive_failures += 1
         self.history.missed_update()
         self.alerts.connection_failed()
+
+    def apply_live_options(self, options):
+        self.options = options
+        self.auto_dismiss.options_changed()
+        self.async_update_listeners()
+
+    def set_option(self, key, value):
+        """Save one option from an entity; the update listener applies it in place."""
+        options = validated_options({**self.options, key: value}, self.entry.data[CONF_HOST])
+        self.hass.config_entries.async_update_entry(self.entry, options=options)
 
     def cancel_event_timers(self):
         self.alerts.cancel_timers()

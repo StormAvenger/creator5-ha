@@ -1,7 +1,8 @@
 """Alert events: completion, cooling, errors, pauses, outages, maintenance, pictures.
 
-The coordinator owns polling and printer state; this module only decides when to
-announce something and fires `creator5_event` for automations to deliver.
+The coordinator owns polling and printer state; this module decides when to
+announce something, fires `creator5_event` for automations, and sends the alert to
+the destination chosen in the options (none by default).
 """
 
 import asyncio
@@ -13,6 +14,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import ACTIVE_STATES, CONF_SERIAL, DOMAIN
 from .creator5py import PrinterError
+from .delivery import async_deliver, wants
 from .error_info import explanation
 from .history import MAINTENANCE
 from .snapshots import SNAPSHOT_KINDS, async_save_snapshot
@@ -174,6 +176,12 @@ class Creator5Alerts:
                 "image": image,
             },
         )
+        if wants(self.options, kind):
+            entry.async_create_background_task(
+                self.c.hass,
+                async_deliver(self.c.hass, entry, self.options, kind, message, image),
+                "Creator 5 alert delivery",
+            )
 
     async def _emit_with_snapshot(self, kind, message):
         """Light on (if it was off), wait, capture, alert, then restore the light."""

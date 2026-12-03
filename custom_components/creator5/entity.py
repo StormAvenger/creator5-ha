@@ -1,5 +1,7 @@
 """Shared identity for entities using the same cached status response."""
 
+from homeassistant.const import EntityCategory
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -23,3 +25,19 @@ class Creator5Entity(CoordinatorEntity):
         if coordinator.data.firmware_version is not None:
             info["sw_version"] = coordinator.data.firmware_version
         self._attr_device_info = info
+
+
+class Creator5Setting(Creator5Entity):
+    """An integration option shown on the device; available while the printer is off."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def available(self):
+        return True
+
+    def _save(self, key, value):
+        try:
+            self.coordinator.set_option(key, value)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err

@@ -1,10 +1,13 @@
-"""Bounded speed, delay and Celsius heater targets, enabled explicitly in options."""
+"""Auto-clear delay setting, plus bounded speed, delay and Celsius heater targets
+enabled explicitly in options."""
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory
+from homeassistant.exceptions import HomeAssistantError
 
 from .const import CONF_SERIAL
 from .control import Creator5Control
+from .entity import Creator5Setting
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -42,7 +45,33 @@ async def async_setup_entry(hass, entry, async_add_entities):
             )
             for i in range(1, 5)
         ]
-    async_add_entities([Creator5Number(c, entry.data[CONF_SERIAL], spec) for spec in specs])
+    serial = entry.data[CONF_SERIAL]
+    async_add_entities(
+        [Creator5AutoClearDelay(c, serial)] + [Creator5Number(c, serial, spec) for spec in specs]
+    )
+
+
+class Creator5AutoClearDelay(Creator5Setting, NumberEntity):
+    """Minutes after completion before auto-clear; changing it sends no printer command."""
+
+    _attr_icon = "mdi:timer-outline"
+    _attr_native_min_value = 1
+    _attr_native_max_value = 240
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "min"
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator, serial):
+        super().__init__(coordinator, serial, "auto_clear_minutes", "Auto-clear bed delay")
+
+    @property
+    def native_value(self):
+        return self.coordinator.options["auto_dismiss_minutes"]
+
+    async def async_set_native_value(self, value):
+        if int(value) != value:
+            raise HomeAssistantError("Enter whole minutes")
+        self._save("auto_dismiss_minutes", int(value))
 
 
 class Creator5Number(Creator5Control, NumberEntity):

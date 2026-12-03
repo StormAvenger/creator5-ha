@@ -165,3 +165,103 @@ async def test_completed_screen_seen_at_startup_is_dismissed_after_delay(hass, f
 def test_invalid_auto_dismiss_options(options):
     with pytest.raises(ValueError):
         validated_options(options, DATA["host"])
+
+
+SWITCH = "switch.creator_5_auto_clear_bed"
+DELAY = "number.creator_5_auto_clear_bed_delay"
+
+
+async def test_toggle_and_delay_entities_save_options_without_reload(hass, freezer, printer):
+    state, dismiss = printer
+    entry = await setup(hass, {})
+    original = entry.runtime_data
+    assert hass.states.get(SWITCH).state == "off"
+    assert hass.states.get(DELAY).state == "10"
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": DELAY, "value": 3}, blocking=True
+    )
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["auto_dismiss_completion"] is True
+    assert entry.options["auto_dismiss_minutes"] == 3
+    assert hass.states.get(SWITCH).state == "on"
+    assert hass.states.get(DELAY).state == "3"
+    # Applied in place: monitoring was not restarted and no command was sent.
+    assert entry.runtime_data is original
+    dismiss.assert_not_awaited()
+    await finish_print(hass, entry, state)
+    await wait(hass, freezer, 3 * 60 + 1)
+    dismiss.assert_awaited_once()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_switching_on_while_completed_counts_from_then(hass, freezer, printer):
+    state, dismiss = printer
+    entry = await setup(hass, {"auto_dismiss_minutes": 2})
+    await finish_print(hass, entry, state)
+    await wait(hass, freezer, 30 * 60)
+    dismiss.assert_not_awaited()
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    await hass.async_block_till_done()
+    await wait(hass, freezer, 2 * 60 - 2)
+    dismiss.assert_not_awaited()
+    await wait(hass, freezer, 3)
+    dismiss.assert_awaited_once()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_changing_delay_mid_countdown_keeps_its_start(hass, freezer, printer):
+    state, dismiss = printer
+    entry = await setup(hass, {**ENABLED, "auto_dismiss_minutes": 10})
+    await finish_print(hass, entry, state)
+    await wait(hass, freezer, 3 * 60)
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": DELAY, "value": 5}, blocking=True
+    )
+    await hass.async_block_till_done()
+    await wait(hass, freezer, 2 * 60 - 2)
+    dismiss.assert_not_awaited()
+    await wait(hass, freezer, 3)
+    dismiss.assert_awaited_once()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_switching_off_mid_countdown_cancels_it(hass, freezer, printer):
+    state, dismiss = printer
+    entry = await setup(hass, ENABLED)
+    await finish_print(hass, entry, state)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": SWITCH}, blocking=True)
+    await hass.async_block_till_done()
+    await wait(hass, freezer, 60 * 60)
+    dismiss.assert_not_awaited()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_settings_stay_usable_while_the_printer_is_off(hass, printer):
+    state, _dismiss = printer
+    entry = await setup(hass, {})
+    with patch(
+        "custom_components.creator5.Creator5Client.get_status",
+        side_effect=PrinterError("offline"),
+    ):
+        for _ in range(4):
+            await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    assert hass.states.get("sensor.creator_5_state").state == "unavailable"
+    assert hass.states.get(SWITCH).state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "on"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_delay_rejects_fractional_minutes(hass, printer):
+    from homeassistant.exceptions import HomeAssistantError
+
+    entry = await setup(hass, {})
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": DELAY, "value": 2.5}, blocking=True
+        )
+    assert entry.options.get("auto_dismiss_minutes", 10) == 10
+    assert await hass.config_entries.async_unload(entry.entry_id)
