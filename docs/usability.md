@@ -47,8 +47,8 @@ fetches it with its own login, and the file is not made public. Home Assistant
 notification-panel alerts can't display authenticated media, so they say a picture
 was saved instead.
 
-**Existing alert automations are not changed.** To get pictures, delete your Creator
-5 alert automation and click **Create alerts** again, or add this to its notify
+Alerts sent through **Configure → Notifications** include the picture
+automatically. For your own automation on `creator5_event`, add this to its notify
 action in YAML:
 
 ```yaml
@@ -60,8 +60,18 @@ data: >-
 
 ## Choose notifications
 
-On **Creator 5 tools**, choose **Home Assistant notifications** or a registered
-HA Companion App phone, select the desired events, and click **Create alerts**.
+Notifications are **off by default**. In **Settings → Devices & services → Creator 5
+→ Configure → Notifications**:
+
+- **Send alerts to:** Off, **Home Assistant notifications**, or a phone with the
+  Home Assistant app (listed as "Phone: …"). You can change it at any time; the
+  change applies immediately without restarting monitoring.
+- **Alerts to send:** tick the events you want. Unticked events are not sent.
+
+A Home Assistant notification for an event replaces the previous one of the same
+kind rather than piling up. If the chosen phone is later removed from Home
+Assistant, alerts are skipped with a warning in the log, and the form shows it as
+"(not available)" until you choose another destination.
 
 | Event | Behavior |
 | --- | --- |
@@ -72,13 +82,16 @@ HA Companion App phone, select the desired events, and click **Create alerts**.
 | Connection lost | Once after an outage that starts during a job (printing, heating or paused) reaches the configured delay. Switching off an idle, finished or auto-shut-down printer does not alert |
 | Maintenance due | Once when a configured reminder crosses its printing-hours interval |
 
-No alerts are created during installation or by saving Configure options. Creating
-alerts explicitly adds an editable native automation. Existing automations are
-preserved; an existing Creator 5 alert automation is detected rather than replaced.
-New automations use unique IDs. Edit/disable/delete them under **Settings →
-Automations & scenes**. Generated alerts send messages only; they send no printer
-commands or completion acknowledgement. Alert pictures are separate and opt-in (above). Filenames are
-excluded from notifications.
+Every alert is also fired as a `creator5_event` event (`entry_id`, `device_id`,
+`kind`, `message`, `image`) whatever destination you choose, so you can build your
+own automations, for example to send to several phones. Alerts send messages only;
+they send no printer commands or completion acknowledgement. Alert pictures are
+separate and opt-in (above). Filenames are excluded from notifications.
+
+**Upgrading from 0.7 or earlier:** the tools page used to create a "Printer
+alerts" automation. It is not changed or removed automatically. Delete or disable
+it in **Settings → Automations & scenes** when you switch to the Notifications
+options, or you will get each alert twice.
 
 The defaults are a 10-minute prolonged pause and a 2-minute connection outage.
 Change them in the integration's **Configure** form. Startup/reload does not replay
@@ -159,6 +172,6 @@ Filenames/summary records never enter integration diagnostics. Normal HA history
 and authorized household users may still see the entities' attributes.
 
 The setup helpers require an authenticated administrator. The frontend is bundled
-with the integration, uses HA's authenticated dashboard/automation editor APIs,
+with the integration, uses HA's authenticated dashboard APIs,
 and loads no third-party scripts. It contains no printer address or credentials.
 These additions use the existing status poll and send no new printer commands.

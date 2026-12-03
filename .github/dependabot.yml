@@ -19,4 +19,8 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # Must match the version HA's camera component pins (1.8.3 through 2026.12).
+      - dependency-name: PyTurboJPEG
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3

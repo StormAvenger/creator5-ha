@@ -51,7 +51,7 @@ See [controls, limits and validation status](docs/controls.md).
 | Printer | Creator 5 Pro in LAN mode |
 | Firmware | Monitoring and light control on 1.9.9 and 2.0.0. Other new controls need hardware validation |
 | Standard Creator 5 | Experimental detection and synthetic tests only; no hardware validation |
-| HACS | Installed and connected to GitHub |
+| Install method | HA 2026.11+: the built-in Marketplace, connected to GitHub. HA 2026.10: HACS |
 | Network | HA must reach the printer: UDP 48899, TCP 8898, and TCP 8080 for camera viewing |
 
 Use a trusted local network: the stock printer LAN API uses unencrypted HTTP.
@@ -59,15 +59,22 @@ Remote access to Home Assistant does not itself establish a route from HA to the
 
 ## Installation
 
-### 1. Download through HACS
+### 1. Download
 
-1. Open **HACS → ⋮ → Custom repositories**.
-2. Enter `https://github.com/StormAvenger/creator5-ha`.
-3. Select **Integration**, then add the repository.
-4. Open **Creator 5 LAN (experimental)** and select **Download**.
-5. Restart Home Assistant.
+**Home Assistant 2026.11 or newer (Marketplace):**
 
-This project is a HACS custom repository; it is not included in the default HACS catalog.
+1. Open **Settings → Marketplace** and choose **Add from link**.
+2. Enter `https://github.com/StormAvenger/creator5-ha`. Custom repositories need
+   the Marketplace's GitHub connection (a one-time device sign-in; it reads public
+   information only).
+3. Open **Creator 5 LAN (experimental)**, download it and restart when prompted.
+
+**Home Assistant 2026.10 (HACS):** open **HACS → ⋮ → Custom repositories**, enter
+the same URL as an **Integration**, download **Creator 5 LAN (experimental)** and
+restart. If you already installed it through HACS, HA 2026.11 moves it into the
+Marketplace automatically; nothing needs reinstalling.
+
+This is a custom repository; it is not in the default catalog.
 
 ### 2. Connect the printer
 
@@ -82,11 +89,16 @@ control commands. Unsupported or conflicting model identification stops setup.
 
 ### 3. Optional settings
 
-Open the integration's **Configure** form to adjust the polling interval, enable
-camera viewing, cooling/alert thresholds and maintenance intervals, assign tools to
-material slots and enter material notes. Update
-manual assignments when you change the physical setup. Optional control groups can
-be enabled here too; saving options sends no printer commands.
+Open the integration's **Configure** form. It is grouped into sections:
+
+- **Notifications:** where alerts go (off by default) and which alerts to send.
+- **Auto-clear bed:** confirm "bed is clear" automatically a set number of minutes
+  after a print finishes (off by default).
+- **Monitoring and camera**, **Optional printer controls**, **Maintenance
+  reminders** and **Tool assignments**.
+
+Update manual tool assignments when you change the physical setup. Saving options
+sends no printer commands.
 
 The separate last-success timestamp entity is disabled by default to avoid noisy
 Activity entries. Current/total layers and progress are continuous measurements,
@@ -113,9 +125,12 @@ material slots, camera, print information and enabled controls. Existing dashboa
 are never replaced. A checkbox chooses whether the new dashboard appears in the
 sidebar; it defaults to off and does not change existing dashboards.
 
-On the same page, choose a phone or Home Assistant notifications, select events
-and click **Create alerts**. This creates a native automation you can edit or disable.
-No alerts are installed automatically, and filenames are excluded from messages.
+Notifications are set in **Configure → Notifications**: choose Home Assistant
+notifications or a phone with the Home Assistant app, and which alerts to send.
+They are off by default and filenames are never included. Every alert is also fired
+as a `creator5_event` event for your own automations. If you created a "Printer
+alerts" automation from the tools page in an earlier version, delete or disable it
+in **Settings → Automations** so alerts aren't sent twice.
 
 See [setup, print summaries, cooling and maintenance](docs/usability.md). The older
 manual dashboard examples remain available:
@@ -130,17 +145,18 @@ See [job-monitoring limitations and privacy](docs/job-monitoring.md).
 
 Configure tool-to-slot assignments first. Adjust the examples' entity IDs if your
 HA device has a different name. Dashboard examples are not automatically installed
-or replaced by HACS updates.
+or replaced by updates.
 
 ## Updates and removal
 
-HACS checks GitHub periodically and offers available updates. Install the desired
-release, then restart Home Assistant to load the updated integration. Existing
+The Marketplace (or HACS on HA 2026.10) checks GitHub periodically and offers
+available updates. Install the desired release, then restart Home Assistant to load
+the updated integration. Existing
 printer configuration and options are retained; automatic installation requires
 separate user configuration.
 
 To remove the integration, delete its printer entry under **Devices & services**,
-then remove the repository through HACS and follow its restart instructions.
+then remove it in the Marketplace (or HACS) and follow its restart instructions.
 
 ## Troubleshooting
 
@@ -192,8 +208,9 @@ node tests/frontend/test_setup.mjs
 ```
 
 HA runtime tests use a separate Python 3.14 environment pinned to HA 2026.10.1.
-Version 0.7.2 passes 252 client tests, 153 HA tests and 24 frontend workflow checks.
-See [validation and physical-test limitations](docs/releases/0.7.2.md). Earlier
+Version 0.8.0 passes 252 client tests, 172 HA tests and 21 frontend workflow checks.
+All modules also import without warnings on HA 2026.12.0, which the HA test
+framework does not support yet. See [validation and physical-test limitations](docs/releases/0.8.0.md). Earlier
 public HACS download and fresh authenticated Pro setup were also verified. This does not establish compatibility with every printer or HA version.
 Tests use synthetic data and do not contact a printer. The same checks, plus HACS and
 hassfest validation, run in GitHub Actions on standard free runners for this public

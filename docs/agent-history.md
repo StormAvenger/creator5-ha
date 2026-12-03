@@ -233,3 +233,7 @@ filenames or camera URLs in diagnostics, logs or public fixtures.
   completion automatically" for that opt-in option only; still off by default.
 - 2026-11-11: Owner adopted a standard header for every update post (release
   notes, PR descriptions, issue status replies): see docs/update-posts.md.
+- 2026-12-02: Owner handed the project to Claude as primary agent. Requested for
+  0.8.0: notifications off by default with a chosen destination device (replacing
+  the tools page's generated automation), and Auto-clear bed as a toggle plus delay.
+  Owner approved merging the open update-post and Actions PRs and releasing 0.8.0.
